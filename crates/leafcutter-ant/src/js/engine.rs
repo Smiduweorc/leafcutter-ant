@@ -226,13 +226,10 @@ impl Engine {
 		result
 	}
 
-	/// Runs the engine's pending jobs; whether there were any.
-	fn run_jobs(ctx: &Ctx<'_>) -> bool {
-		let mut ran = false;
-		while ctx.execute_pending_job() {
-			ran = true;
-		}
-		ran
+	/// Runs the engine's pending jobs. `drain_jobs` stops at a job that throws;
+	/// the jobs behind it still have to run, as in an event loop.
+	fn run_jobs(ctx: &Ctx<'_>) {
+		while ctx.drain_jobs().is_err() {}
 	}
 
 	/// Polls every queued operation once, settling those that finished, and
@@ -302,6 +299,7 @@ impl Engine {
 			}
 			let mut progressed = false;
 			loop {
+				let pending = self.runtime.is_job_pending();
 				let outcome = self.with(|ctx, layer| {
 					let outcome = || {
 						let promise: Promise = promise
@@ -322,7 +320,8 @@ impl Engine {
 					if let Some(settled) = outcome() {
 						return Some(settled);
 					}
-					progressed |= Self::run_jobs(&ctx);
+					progressed |= pending;
+					Self::run_jobs(&ctx);
 					outcome()
 				});
 				if let Some(outcome) = outcome {
@@ -354,7 +353,8 @@ impl Engine {
 	pub(crate) async fn drain(&self) {
 		poll_fn(|cx| {
 			loop {
-				let ran = self.with(|ctx, _| Self::run_jobs(&ctx));
+				let ran = self.runtime.is_job_pending();
+				self.with(|ctx, _| Self::run_jobs(&ctx));
 				let settled = self.poll_ops(cx);
 				if self.queue.ops.borrow().is_empty() && !self.runtime.is_job_pending() {
 					return Poll::Ready(());
@@ -822,4 +822,27 @@ pub(crate) fn call_method<'js>(
 	call_args.this(object.clone()).map_err(|e| caught(ctx, e))?;
 	call_args.push_args(args).map_err(|e| caught(ctx, e))?;
 	function.call_arg(call_args).map_err(|e| caught(ctx, e))
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::testing::{MemoryFs, dash_with};
+
+	#[test]
+	fn jobs_queued_behind_one_that_throws_still_run() {
+		let (dash, _) = dash_with(MemoryFs::with(&[]), "[]");
+		let ran: String = dash.compiler().cx.engine.with(|ctx, _| {
+			ctx.eval::<(), _>(
+				"globalThis.ran = '';
+				queueMicrotask(() => { ran += 'a'; });
+				queueMicrotask(() => { throw new Error('boom'); });
+				queueMicrotask(() => { ran += 'b'; });",
+			)
+			.expect("queues the jobs");
+			Engine::run_jobs(&ctx);
+			ctx.eval("ran").expect("the context is still usable")
+		});
+		assert_eq!(ran, "ab");
+	}
 }

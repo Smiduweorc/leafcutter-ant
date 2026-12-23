@@ -17,26 +17,26 @@ futures-util = { version = "0.3", default-features = false, features = ["alloc"]
 regress = { version = "0.12", features = ["utf16"] }
 # Keeps object keys in insertion order with O(1) lookup; JavaScript property
 # order is built on top of it in src/json/mod.rs.
-indexmap = "2.14"
+indexmap = "2.15"
 # SHA-1 for common-utils' hashString, which names the files and events the
 # custom components generate.
 sha1_smol = "1"
 # Number#toString exactly as ECMAScript specifies it, from the Boa engine.
-ryu-js = "1.0.3"
+ryu-js = "1.0.4"
 # The TypeScript compiler of the typeScript plugin. TS Dash runs
 # @swc/wasm-web 1.6.5; this is a current swc, which prints some files
-# differently (enums, namespaces, class helpers). tests/swc-80.json records
+# differently (enums, namespaces, class helpers). tests/swc-85.json records
 # each of those outputs, and the README lists the difference.
-swc = "80"
-swc_common = "26"
+swc = "85"
+swc_common = "28"
 # Without inline-helpers swc imports its helpers from @swc/helpers, which no
 # host provides; @swc/wasm-web 1.6.5 wrote them into the output.
-swc_ecma_transforms_base = { version = "50", features = ["inline-helpers"] }
+swc_ecma_transforms_base = { version = "52", features = ["inline-helpers"] }
 # The syntax tree js-runtime's import/export rewrite walks, and the parser
 # options that pick JavaScript or TypeScript, at the versions swc depends
 # on. anyhow is the error type swc's handler API is written in.
-swc_ecma_ast = "29"
-swc_ecma_parser = "46"
+swc_ecma_ast = "31"
+swc_ecma_parser = "48"
 anyhow = "1"
 # swc's options are built from the same JSON the plugin hands @swc/wasm-web;
 # swc depends on serde_json already.
@@ -48,7 +48,7 @@ serde_json = "1.0.154"
 # vector (tests/vectors.rs), so scripts that stringify their own output write
 # the bytes TS Dash writes. Default features only: the module loader, the
 # futures integration and classes are built here, on top of plain functions.
-rquickjs = "0.14.0"
+rquickjs = "0.15.0"
 
 [dev-dependencies]
 # Runs the file system's futures to completion in tests; the library itself

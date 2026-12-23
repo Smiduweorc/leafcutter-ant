@@ -193,11 +193,11 @@ fn normalized(mut result: serde_json::Value) -> serde_json::Value {
 	result
 }
 
-/// The files of one build that swc 80 prints differently from @swc/wasm-web
-/// 1.6.5, as tests/swc-80.json records them, put over what TS Dash wrote.
-fn with_swc_80(mut wanted: serde_json::Value, build: &str) -> serde_json::Value {
-	let text = std::fs::read_to_string(manifest_dir().join("tests/swc-80.json"))
-		.expect("tests/swc-80.json is readable");
+/// The files of one build that swc 85 prints differently from @swc/wasm-web
+/// 1.6.5, as tests/swc-85.json records them, put over what TS Dash wrote.
+fn with_swc_85(mut wanted: serde_json::Value, build: &str) -> serde_json::Value {
+	let text = std::fs::read_to_string(manifest_dir().join("tests/swc-85.json"))
+		.expect("tests/swc-85.json is readable");
 	let record: serde_json::Value = serde_json::from_str(&text).expect("JSON");
 	if let Some(sections) = record["corpus"][build].as_object() {
 		for (section, files) in sections {
@@ -238,7 +238,7 @@ fn every_corpus_project_builds_as_ts_dash_builds_it() {
 			("development-out", Mode::Development, true),
 		] {
 			let actual = normalized(build(project, mode, separate));
-			let wanted = normalized(with_swc_80(
+			let wanted = normalized(with_swc_85(
 				expected[variant].clone(),
 				&format!("{name} {variant}"),
 			));
