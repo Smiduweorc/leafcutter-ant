@@ -272,7 +272,7 @@ mod tests {
 
 	/// runtime.json, recorded by tools/parity/runtime.mjs from js-runtime
 	/// 0.4.5's `transformSource` on @swc/wasm-web 1.6.5, except where
-	/// tests/swc-80.json records how swc 80 prints the module instead.
+	/// tests/swc-85.json records how swc 85 prints the module instead.
 	#[test]
 	fn modules_are_rewritten_as_js_runtime_rewrites_them() {
 		let vectors = crate::testing::vectors("runtime.json");
@@ -285,7 +285,7 @@ mod tests {
 			let basename = path.rsplit('/').next().unwrap_or(path);
 			let actual = transform_source(path, basename, source).ok();
 			let expected =
-				crate::testing::swc_80("runtime.json", path).unwrap_or_else(|| vector[2].clone());
+				crate::testing::swc_85("runtime.json", path).unwrap_or_else(|| vector[2].clone());
 			if actual.as_deref() != expected.as_str() {
 				failures.push(format!(
 					"{path}:\n  expected {expected}\n  got      {actual:?}"
