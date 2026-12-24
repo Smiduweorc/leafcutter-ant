@@ -1,0 +1,13 @@
+# Files copied from other repos, checked by scripts/check-shared.sh.
+# Fields: source repo, kind, path there, path here.
+staefweorc/black-garden-ants file shared/check-shared.sh scripts/check-shared.sh
+staefweorc/black-garden-ants file src/core/cliff.toml cliff.toml
+staefweorc/black-garden-ants file src/core/release.sh release.sh
+staefweorc/black-garden-ants file src/core/scripts/commit-msg.sh scripts/commit-msg.sh
+staefweorc/black-garden-ants file src/core/.editorconfig .editorconfig
+staefweorc/black-garden-ants file src/core/.github/ISSUE_TEMPLATE/bug-report.yml .github/ISSUE_TEMPLATE/bug-report.yml
+staefweorc/black-garden-ants file src/core/.github/ISSUE_TEMPLATE/config.yml .github/ISSUE_TEMPLATE/config.yml
+staefweorc/black-garden-ants file src/core/.github/ISSUE_TEMPLATE/feature-request.yml .github/ISSUE_TEMPLATE/feature-request.yml
+staefweorc/black-garden-ants file src/core/lefthook.yml lefthook.yml
+staefweorc/black-garden-ants head src/core/scripts/tasks.head.sh scripts/tasks.sh
+staefweorc/black-garden-ants tail src/core/scripts/tasks.tail.sh scripts/tasks.sh

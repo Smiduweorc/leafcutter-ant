@@ -5,7 +5,7 @@ on:
     branches: [master, dev]
   pull_request:
     branches: [master]
-  # black-garden-ants can change while this repo sits still, and a check that
+  # The source repos can change while this one sits still, and a check that
   # only runs on push here would never notice. Monday mornings, UTC.
   schedule:
     - cron: "0 6 * * 1"
@@ -16,11 +16,15 @@ permissions:
 
 jobs:
   shared:
-    name: Match black-garden-ants
+    name: Match the source repos
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # The report names the commit here that last changed a drifted file.
+          fetch-depth: 0
 
-      - name: Compare with black-garden-ants src/core
+      - name: Compare the files in .shared-files
         run: scripts/check-shared.sh

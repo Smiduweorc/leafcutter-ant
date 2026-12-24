@@ -1,5 +1,5 @@
 # git-cliff configuration: https://git-cliff.org/docs/configuration
-# Generates CHANGELOG.md from Conventional Commits. Run the "changelog" task.
+# Generates CHANGELOG.md from Conventional Commits: git-cliff -o CHANGELOG.md
 
 [changelog]
 header = """
@@ -38,7 +38,7 @@ split_commits = false
 # the whole commit message, body included, so the security rule catches
 # "security" in any case in the subject or the body. A commit no parser matches
 # is still kept (filter_commits = false), under a heading named after its raw
-# type, so every type scripts/commit-msg.sh accepts is mapped to a group here.
+# type, so every type the commit-msg hook accepts is mapped to a group here.
 commit_parsers = [
   { message = "^chore\\(release\\): prepare for", skip = true },
   # Covers both chore(deps) and dependabot's chore(deps-dev).

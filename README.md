@@ -338,7 +338,7 @@ one of them, change it in black-garden-ants first, then copy it here.
 | `mise.toml` | just, lefthook, git-cliff and commitlint-rs |
 | `.commitlintrc.yml` | The commitlint-rs rules the commit-msg hook applies |
 | `scripts/tasks.sh` | What every task means. Edit the Rust part to change behaviour. |
-| `scripts/check-shared.sh` | The black-garden-ants comparison |
+| `.shared-files`, `scripts/check-shared.sh` | The files copied from black-garden-ants, and the comparison |
 | `release.sh`, `cliff.toml`, `lefthook.yml`, `scripts/commit-msg.sh` | Shared release flow, changelog rules, hooks and commit check |
 | `LICENSE` | Dash's MIT licence, which leafcutter-ant is released under |
 | `NOTICE.md` | The licence notices for the code ported here and the vendored test data |

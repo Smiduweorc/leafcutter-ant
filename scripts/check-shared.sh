@@ -1,88 +1,162 @@
 #!/usr/bin/env sh
 #
-# Checks that the files this repo shares with black-garden-ants still match
-# its src/core byte for byte, so the release flow, changelog rules, hooks and
-# commit check cannot drift the way copied templates have before.
-# .github/workflows/shared.yml runs it. To change one of these files, change
-# it in black-garden-ants first, then copy it here.
+# Checks that the files listed in .shared-files still match the repo they were
+# copied from, and says why when one does not:
 #
-# scripts/tasks.sh is black-garden-ants' tasks.head.sh, then this repo's Rust
-# tasks, then tasks.tail.sh with the runner filled in, so only its head and
-# tail are compared.
+#   behind   an exact copy of an older version; lists the commits it lacks
+#   edited   matches no version; shows the edits against the closest one
+#   missing  listed in .shared-files, absent here
+#   mode     the executable bit differs
 #
-# Usage: scripts/check-shared.sh [ref]     ref defaults to master
+# To change a shared file, change it in the repo it comes from, then copy it
+# here. A project that means to differ removes that line from .shared-files.
+#
+# .shared-files has one file per line, and # starts a comment line:
+#
+#   <owner/repo> <kind> <path there> <path here>
+#
+# kind is "file" for a whole file, or "head" or "tail" when the source is only
+# the start or the end of the local file.
+#
+# Usage: check-shared.sh [ref]     ref defaults to master
+#
+# SHARED_BASE_URL replaces https://github.com, so tests can use local repos.
+#
+# Exit status: 0 all match, 1 something drifted, 2 the check could not run.
 #
 # No `set -e`: every check runs, and the exit status is the verdict.
 
 set -u
 
-cd "$(dirname "$0")/.." || exit 1
+cd "$(dirname "$0")/.." || exit 2
 
 ref="${1:-master}"
-base="https://raw.githubusercontent.com/Smiduweorc/black-garden-ants/$ref/src/core"
+base_url="${SHARED_BASE_URL:-https://github.com}"
+list=.shared-files
 
-files="
-.editorconfig
-.github/ISSUE_TEMPLATE/bug-report.yml
-.github/ISSUE_TEMPLATE/config.yml
-.github/ISSUE_TEMPLATE/feature-request.yml
-cliff.toml
-lefthook.yml
-release.sh
-scripts/commit-msg.sh
-"
+stop() { printf 'error: %s\n' "$*" >&2; exit 2; }
 
-tmp="$(mktemp -d)" || exit 1
+[ -f "$list" ] || stop "$list not found"
+
+tmp="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp"' EXIT
 
 fail=0
-ok() { printf '  ok    %s\n' "$*"; }
-bad() { printf '  FAIL  %s\n' "$*"; fail=1; }
+checked=0
+ok() { printf '  ok       %s\n' "$*"; }
+bad() {
+	printf '  %-8s %s\n' "$1" "$2"
+	# Shows the reason on the pull request as well as in the log.
+	[ -z "${GITHUB_ACTIONS:-}" ] || printf '::error file=%s::%s: %s\n' "$here" "$1" "$2"
+	fail=1
+}
+indent() { sed 's/^/             /'; }
 
-# Each file is a few kilobytes; the timeout only stops a hung connection from
-# holding the job until GitHub's six-hour limit.
-fetch() {
-	curl -fsSL --retry 3 --max-time 30 -o "$2" "$base/$1" || {
-		printf 'error: could not fetch %s\n' "$base/$1" >&2
-		exit 2
-	}
+# Writes version $1 of the source to $tmp/theirs, and the part of the local
+# file it should equal to $tmp/ours.
+load() {
+	git -C "$src" show "$1:$there" >"$tmp/theirs" 2>/dev/null || return 1
+	if [ "$kind" = tail ]; then
+		# build.sh in black-garden-ants fills these in for each runner.
+		if [ -f justfile ]; then
+			runner=just example="just release v1.2.3"
+		else
+			runner=make example="make release V=v1.2.3"
+		fi
+		sed -e "s|<RUNNER>|$runner|g" -e "s|<RELEASE_EXAMPLE>|$example|g" \
+			"$tmp/theirs" >"$tmp/filled" && mv "$tmp/filled" "$tmp/theirs"
+	fi
+	case "$kind" in
+		file) cp "$here" "$tmp/ours" ;;
+		head) head -n "$(wc -l <"$tmp/theirs")" "$here" >"$tmp/ours" ;;
+		tail) tail -n "$(wc -l <"$tmp/theirs")" "$here" >"$tmp/ours" ;;
+	esac
 }
 
-echo "Comparing with black-garden-ants@$ref"
+# Prints the commits that changed the source after $1.
+commits_since() {
+	git -C "$src" log --date=short --format='%h %ad %s' "$1..$commit" -- "$there" | indent
+}
 
-for f in $files; do
-	fetch "$f" "$tmp/expected"
-	if [ ! -f "$f" ]; then
-		bad "$f is missing here"
-	elif cmp -s "$tmp/expected" "$f"; then
-		ok "$f"
-	else
-		bad "$f differs"
+# Says why the local file differs, from the history of its source.
+explain() {
+	closest=
+	closest_lines=
+	for version in $(git -C "$src" log --format=%H "$commit" -- "$there"); do
+		load "$version" || continue
+		if cmp -s "$tmp/theirs" "$tmp/ours"; then
+			bad behind "$label matches $repo@$(git -C "$src" rev-parse --short "$version"); it lacks:"
+			commits_since "$version"
+			return
+		fi
+		lines="$(diff "$tmp/theirs" "$tmp/ours" | grep -c '^[<>]')"
+		if [ -z "$closest" ] || [ "$lines" -lt "$closest_lines" ]; then
+			closest="$version"
+			closest_lines="$lines"
+		fi
+	done
+
+	short="$(git -C "$src" rev-parse --short "$closest")"
+	bad edited "$label matches no version of $repo; closest is $short"
+	# A shallow clone would blame the last commit for every line.
+	if [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" = false ]; then
+		git log -1 --date=short --format='last changed here by %h %ad %s' -- "$here" | indent
 	fi
-done
+	missed="$(commits_since "$closest")"
+	if [ -n "$missed" ]; then
+		printf 'it also lacks:\n' | indent
+		printf '%s\n' "$missed"
+	fi
+	load "$closest"
+	diff -u "$tmp/theirs" "$tmp/ours" | sed -e '1s/.*/--- source/' -e '2s/.*/+++ here/' | indent
+}
 
-fetch scripts/tasks.head.sh "$tmp/head"
-fetch scripts/tasks.tail.sh "$tmp/tail.raw"
-# build.sh in black-garden-ants fills these in for the just runner.
-sed -e 's|<RUNNER>|just|g' -e 's|<RELEASE_EXAMPLE>|just release v1.2.3|g' \
-	"$tmp/tail.raw" >"$tmp/tail"
+while read -r repo kind there here extra || [ -n "$repo" ]; do
+	case "$repo" in '' | '#'*) continue ;; esac
+	[ -n "$here" ] || stop "$list: '$repo $kind $there' needs four fields"
+	[ -z "$extra" ] || stop "$list: too many fields for $here"
+	case "$kind" in file | head | tail) ;; *) stop "$list: unknown kind '$kind' for $here" ;; esac
 
-head -c "$(wc -c <"$tmp/head")" scripts/tasks.sh >"$tmp/our-head"
-tail -c "$(wc -c <"$tmp/tail")" scripts/tasks.sh >"$tmp/our-tail"
-if cmp -s "$tmp/head" "$tmp/our-head"; then
-	ok "scripts/tasks.sh head"
-else
-	bad "scripts/tasks.sh head differs from tasks.head.sh"
-fi
-if cmp -s "$tmp/tail" "$tmp/our-tail"; then
-	ok "scripts/tasks.sh tail"
-else
-	bad "scripts/tasks.sh tail differs from tasks.tail.sh"
-fi
+	src="$tmp/$repo"
+	if [ ! -d "$src" ]; then
+		git clone --quiet --no-checkout -- "$base_url/$repo" "$src" </dev/null ||
+			stop "could not clone $base_url/$repo"
+	fi
+	commit="$(git -C "$src" rev-parse --verify --quiet "origin/$ref^{commit}" ||
+		git -C "$src" rev-parse --verify --quiet "$ref^{commit}")" ||
+		stop "$repo has no ref '$ref'"
+	git -C "$src" cat-file -e "$commit:$there" 2>/dev/null ||
+		stop "$repo has no $there at $ref; update $list"
+
+	checked=$((checked + 1))
+	label="$here"
+	[ "$kind" = file ] || label="$here ($kind)"
+
+	if [ ! -f "$here" ]; then
+		bad missing "$label comes from $repo $there"
+		continue
+	fi
+	load "$commit" || stop "could not read $there from $repo"
+	if ! cmp -s "$tmp/theirs" "$tmp/ours"; then
+		explain
+	elif [ "$kind" = file ]; then
+		case "$(git -C "$src" ls-tree "$commit" -- "$there")" in 100755*) want=yes ;; *) want=no ;; esac
+		if [ -x "$here" ]; then have=yes; else have=no; fi
+		if [ "$want" = "$have" ]; then
+			ok "$label"
+		else
+			bad mode "$label executable: $have here, $want in $repo"
+		fi
+	else
+		ok "$label"
+	fi
+done <"$list"
+
+[ "$checked" -gt 0 ] || stop "$list lists no files"
 
 if [ "$fail" = 0 ]; then
-	echo "All shared files match."
+	echo "All $checked shared files match."
 else
-	echo "Shared files have drifted. Change them in black-garden-ants first, then copy them here." >&2
+	echo "Shared files have drifted. Copy the current version here, or change it at the source first." >&2
 fi
 exit "$fail"
