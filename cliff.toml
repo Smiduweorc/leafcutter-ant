@@ -32,6 +32,11 @@ footer = """
 conventional_commits = true
 filter_unconventional = true
 split_commits = false
+# Without a blank line after the subject a commit does not parse, and
+# filter_unconventional would drop it.
+commit_preprocessors = [
+  { pattern = '^([^\n]+)\n([^\n])', replace = "$1\n\n$2" },
+]
 # Order matters: the first parser that matches wins. The skips come first so a
 # release or dependency commit is dropped whatever else it says, then the
 # security rule, then the per-type groups. git-cliff matches `message` against
@@ -41,6 +46,9 @@ split_commits = false
 # type, so every type the commit-msg hook accepts is mapped to a group here.
 commit_parsers = [
   { message = "^chore\\(release\\): prepare for", skip = true },
+  # A breaking dependency bump, marked with ! or a footer, has to come before
+  # the skip below or it never reaches the changelog.
+  { message = "(?s)^chore\\(deps[^)]*\\)(!:|.*\nBREAKING[ -]CHANGE: )", group = "Miscellaneous Tasks" },
   # Covers both chore(deps) and dependabot's chore(deps-dev).
   { message = "^chore\\(deps", skip = true },
   { message = "(?i)security", group = "Security" },
